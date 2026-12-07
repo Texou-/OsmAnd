@@ -6,6 +6,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.LargeTest
 import net.osmand.data.Amenity
 import net.osmand.data.Amenity.DESCRIPTION
 import net.osmand.data.Amenity.SHORT_DESCRIPTION
@@ -24,6 +25,7 @@ import org.junit.runner.RunWith
  * A place with its own description keeps its Wikipedia row above the description (#26708):
  * the offline article excerpt, or the online article link without the Wikipedia map.
  */
+@LargeTest
 @RunWith(AndroidJUnit4::class)
 class PlaceDetailsDescriptionTest : AndroidTest() {
 
@@ -39,26 +41,19 @@ class PlaceDetailsDescriptionTest : AndroidTest() {
 	val scenarioRule = ActivityScenarioRule(MapActivity::class.java)
 
 	@Test
-	fun mapCardShowsOnlineWikipediaAboveDescription() {
-		val texts = buildPlaceDetails(mapOf(DESCRIPTION to OSM_DESCRIPTION, WIKIPEDIA to WIKIPEDIA_URL))
+	fun wikipediaRowAppearsAboveDescription() {
+		val readFullArticle = app.getString(R.string.context_menu_read_full_article)
 
-		assertInOrder(texts, ARTICLE, readOnWikipedia(), OSM_DESCRIPTION)
-	}
+		val onlineWikiTexts = buildPlaceDetails(mapOf(DESCRIPTION to OSM_DESCRIPTION, WIKIPEDIA to WIKIPEDIA_URL))
+		assertInOrder(onlineWikiTexts, ARTICLE, readOnWikipedia(), OSM_DESCRIPTION)
 
-	@Test
-	fun mapCardShowsArticleExcerptAboveDescription() {
-		val texts = buildPlaceDetails(mapOf(DESCRIPTION to OSM_DESCRIPTION,
+		val mapCardExcerptTexts = buildPlaceDetails(mapOf(DESCRIPTION to OSM_DESCRIPTION,
 				SHORT_DESCRIPTION to EXCERPT, WIKIPEDIA to WIKIPEDIA_URL))
+		assertInOrder(mapCardExcerptTexts, EXCERPT, readFullArticle, OSM_DESCRIPTION)
 
-		assertInOrder(texts, EXCERPT, app.getString(R.string.context_menu_read_full_article), OSM_DESCRIPTION)
-	}
-
-	@Test
-	fun poiCardShowsArticleExcerptAboveDescription() {
-		val texts = buildAmenityCard(mapOf(DESCRIPTION to OSM_DESCRIPTION,
+		val poiCardExcerptTexts = buildAmenityCard(mapOf(DESCRIPTION to OSM_DESCRIPTION,
 				SHORT_DESCRIPTION to EXCERPT, WIKIPEDIA to WIKIPEDIA_URL))
-
-		assertInOrder(texts, EXCERPT, app.getString(R.string.context_menu_read_full_article), OSM_DESCRIPTION)
+		assertInOrder(poiCardExcerptTexts, EXCERPT, readFullArticle, OSM_DESCRIPTION)
 	}
 
 	private fun buildPlaceDetails(tags: Map<String, String>): List<String> {

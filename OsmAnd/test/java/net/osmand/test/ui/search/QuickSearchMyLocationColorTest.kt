@@ -80,6 +80,7 @@ class QuickSearchMyLocationColorTest : AndroidTest() {
 	private var savedHistoryCollapsed = false
 	private var savedNearbyCollapsed = false
 	private var savedHistoryModifiedTime = 0L
+	private var locationUpdatesPaused = false
 
 	@Before
 	fun addHistoryEntry() {
@@ -96,6 +97,10 @@ class QuickSearchMyLocationColorTest : AndroidTest() {
 
 	@After
 	fun removeHistoryEntry() {
+		if (locationUpdatesPaused) {
+			onMain { app.locationProvider.resumeAllUpdates() }
+			locationUpdatesPaused = false
+		}
 		val helper = app.searchHistoryHelper
 		val entry = helper.getEntryByName(historyPoint, HistorySource.SEARCH)
 		if (entry != null) {
@@ -109,9 +114,19 @@ class QuickSearchMyLocationColorTest : AndroidTest() {
 	}
 
 	@Test
-	fun myLocationButtonOnClearedQueryPaintsDistancesBlue() {
+	fun searchDistancesUseColorOfTheirOrigin() {
 		ActivityScenario.launch(MapActivity::class.java).use { scenario ->
-			val dialog = openSearch(scenario, MY_LAT + MAP_SHIFT_DEG)
+			myLocationButtonOnClearedQueryPaintsDistancesBlue(scenario)
+			myLocationButtonReachesPageNotOpenedYet(scenario)
+			historyDistancesMatchTheirColourAfterReturnFromMovedMap(scenario)
+			historyDistancesMatchTheirColourAfterSearchAroundMapCenter(scenario)
+			resultsKeepTheirColourAfterReturnFromMovedMap(scenario)
+			resultsTurnBlueWhenSearchReturnsToMyLocation(scenario)
+		}
+	}
+
+	private fun myLocationButtonOnClearedQueryPaintsDistancesBlue(scenario: ActivityScenario<MapActivity>) {
+		withSearch(scenario, MY_LAT + MAP_SHIFT_DEG) { dialog ->
 			assertTrue("Precondition: the map is away from my location, so search starts around the map centre",
 				onMain { dialog.isUseMapCenter })
 
@@ -144,10 +159,8 @@ class QuickSearchMyLocationColorTest : AndroidTest() {
 		}
 	}
 
-	@Test
-	fun myLocationButtonReachesPageNotOpenedYet() {
-		ActivityScenario.launch(MapActivity::class.java).use { scenario ->
-			val dialog = openSearch(scenario, MY_LAT + MAP_SHIFT_DEG)
+	private fun myLocationButtonReachesPageNotOpenedYet(scenario: ActivityScenario<MapActivity>) {
+		withSearch(scenario, MY_LAT + MAP_SHIFT_DEG) { dialog ->
 			assertTrue("Precondition: the map is away from my location, so search starts around the map centre",
 				onMain { dialog.isUseMapCenter })
 
@@ -171,10 +184,8 @@ class QuickSearchMyLocationColorTest : AndroidTest() {
 		}
 	}
 
-	@Test
-	fun historyDistancesMatchTheirColourAfterReturnFromMovedMap() {
-		ActivityScenario.launch(MapActivity::class.java).use { scenario ->
-			val dialog = openSearch(scenario, MY_LAT)
+	private fun historyDistancesMatchTheirColourAfterReturnFromMovedMap(scenario: ActivityScenario<MapActivity>) {
+		withSearch(scenario, MY_LAT) { dialog ->
 			assertFalse("Precondition: the map is at my location, so search starts around my location",
 				onMain { dialog.isUseMapCenter })
 
@@ -185,10 +196,8 @@ class QuickSearchMyLocationColorTest : AndroidTest() {
 		}
 	}
 
-	@Test
-	fun historyDistancesMatchTheirColourAfterSearchAroundMapCenter() {
-		ActivityScenario.launch(MapActivity::class.java).use { scenario ->
-			val dialog = openSearch(scenario, MY_LAT + FAR_MAP_SHIFT_DEG)
+	private fun historyDistancesMatchTheirColourAfterSearchAroundMapCenter(scenario: ActivityScenario<MapActivity>) {
+		withSearch(scenario, MY_LAT + FAR_MAP_SHIFT_DEG) { dialog ->
 			onMain { dialog.requireView().findViewById<View>(R.id.clearButton).performClick() }
 			instrumentation.waitForIdleSync()
 			assertFalse("Precondition: the my-location button moves the search to my location",
@@ -210,10 +219,8 @@ class QuickSearchMyLocationColorTest : AndroidTest() {
 		}
 	}
 
-	@Test
-	fun resultsKeepTheirColourAfterReturnFromMovedMap() {
-		ActivityScenario.launch(MapActivity::class.java).use { scenario ->
-			val dialog = openSearch(scenario, MY_LAT)
+	private fun resultsKeepTheirColourAfterReturnFromMovedMap(scenario: ActivityScenario<MapActivity>) {
+		withSearch(scenario, MY_LAT) { dialog ->
 			assertFalse("Precondition: the map is at my location, so search starts around my location",
 				onMain { dialog.isUseMapCenter })
 
@@ -232,10 +239,8 @@ class QuickSearchMyLocationColorTest : AndroidTest() {
 		}
 	}
 
-	@Test
-	fun resultsTurnBlueWhenSearchReturnsToMyLocation() {
-		ActivityScenario.launch(MapActivity::class.java).use { scenario ->
-			val dialog = openSearch(scenario, MY_LAT + MAP_SHIFT_DEG)
+	private fun resultsTurnBlueWhenSearchReturnsToMyLocation(scenario: ActivityScenario<MapActivity>) {
+		withSearch(scenario, MY_LAT + MAP_SHIFT_DEG) { dialog ->
 			onMain { searchEditText(dialog).setText(COORDINATES_QUERY) }
 			waitForSearchToFinish(dialog)
 			val mapCentreColor = ContextCompat.getColor(app, R.color.color_distance)
@@ -256,10 +261,24 @@ class QuickSearchMyLocationColorTest : AndroidTest() {
 		}
 	}
 
+	private fun withSearch(
+		scenario: ActivityScenario<MapActivity>,
+		mapLat: Double,
+		block: (QuickSearchDialogFragment) -> Unit
+	) {
+		val dialog = openSearch(scenario, mapLat)
+		try {
+			block(dialog)
+		} finally {
+			dismissSearch(scenario)
+		}
+	}
+
 	private fun openSearch(scenario: ActivityScenario<MapActivity>, mapLat: Double): QuickSearchDialogFragment {
 		scenario.onActivity { activity ->
 			// the device's own position must not replace the simulated one
 			app.locationProvider.pauseAllUpdates()
+			locationUpdatesPaused = true
 			app.locationProvider.setLocationFromSimulation(createMyLocation())
 			app.mapViewTrackingUtilities.setMapLinkedToLocation(false)
 			activity.mapView.setLatLon(mapLat, MY_LON)
@@ -268,6 +287,16 @@ class QuickSearchMyLocationColorTest : AndroidTest() {
 		}
 		instrumentation.waitForIdleSync()
 		return findDialog(scenario)
+	}
+
+	private fun dismissSearch(scenario: ActivityScenario<MapActivity>) {
+		scenario.onActivity { activity ->
+			val dialog = activity.supportFragmentManager
+				.findFragmentByTag(QuickSearchDialogFragment.TAG) as? QuickSearchDialogFragment
+			dialog?.dismissAllowingStateLoss()
+			activity.supportFragmentManager.executePendingTransactions()
+		}
+		instrumentation.waitForIdleSync()
 	}
 
 	// As after "show on map": search is hidden, the map is moved, search is shown again

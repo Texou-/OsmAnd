@@ -54,40 +54,37 @@ class FavoriteEditorRecreateTest : AndroidTest() {
 	}
 
 	@Test
-	fun colorPickedInAllColorsAfterRecreateReachesTheEditor() {
+	fun colorAndIconPickedInPalettesAfterRecreateReachTheEditor() {
 		val editor = openAddFavorite()
 		clickInEditor(editor, R.id.button_all_colors)
-		val recreated = recreate(editor, ColorsPaletteFragment.TAG)
+		val recreatedAfterColor = recreate(editor, ColorsPaletteFragment.TAG)
 
-		var picked = 0
+		var pickedColor = 0
 		scenarioRule.scenario.onActivity {
 			val controller = app.dialogManager.findController(ALL_PALETTE_ITEMS_PROCESS_ID) as SolidPaletteController
 			val item = controller.getPaletteItems(PaletteSortMode.ORIGINAL_ORDER)
 				.filterIsInstance<PaletteItem.Solid>()
-				.first { it.colorInt != recreated.color }
-			picked = item.colorInt
+				.first { it.colorInt != recreatedAfterColor.color }
+			pickedColor = item.colorInt
 			controller.onPaletteItemClick(item, false)
+			(it.supportFragmentManager.findFragmentByTag(ColorsPaletteFragment.TAG) as? DialogFragment)?.dismiss()
 		}
 		Espresso.onIdle()
-		assertEquals("The colour picked in All colors", picked, recreated.color)
-	}
+		assertEquals("The colour picked in All colors", pickedColor, recreatedAfterColor.color)
 
-	@Test
-	fun iconPickedInAllIconsAfterRecreateReachesTheEditor() {
-		val editor = openAddFavorite()
-		clickInEditor(editor, R.id.button_all_icons)
-		val recreated = recreate(editor, EditorIconPaletteFragment.TAG)
+		clickInEditor(recreatedAfterColor, R.id.button_all_icons)
+		val recreatedAfterIcon = recreate(recreatedAfterColor, EditorIconPaletteFragment.TAG)
 
-		var picked = ""
+		var pickedIcon = ""
 		scenarioRule.scenario.onActivity {
 			val controller = app.dialogManager.findController(ALL_ICONS_PROCESS_ID) as EditorIconScreenController
 			// "Special" rather than the selected category, which may be "Last used" with the one icon
-			val special = recreated.iconController.categories.first { it.key == SPECIAL_KEY }
-			picked = special.iconKeys.first { it != recreated.iconName }
-			controller.onIconSelectedFromPalette(picked, SPECIAL_KEY)
+			val special = recreatedAfterIcon.iconController.categories.first { it.key == SPECIAL_KEY }
+			pickedIcon = special.iconKeys.first { it != recreatedAfterIcon.iconName }
+			controller.onIconSelectedFromPalette(pickedIcon, SPECIAL_KEY)
 		}
 		Espresso.onIdle()
-		assertEquals("The icon picked in All icons", picked, recreated.iconName)
+		assertEquals("The icon picked in All icons", pickedIcon, recreatedAfterIcon.iconName)
 	}
 
 	private fun openAddFavorite(): FavoritePointEditorFragment {

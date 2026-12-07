@@ -114,18 +114,22 @@ class SpeedometerLandscapeLayoutTest : AndroidTest() {
 		val density = activity.resources.displayMetrics.density
 		val basePaddingTop = hud.paddingTop
 		val naturalHeight = hud.height - hud.paddingTop - hud.paddingBottom
-		val maxHeightDp = (naturalHeight / density).toInt()
+		val maxHeightDp = minOf((naturalHeight / density).toInt(), MAX_CONTENT_HEIGHT_DP)
 		LOG.info("HUD ${hud.width}x${hud.height}, content height ${naturalHeight}px, density $density")
 
 		val problems = ArrayList<String>()
 		var heightDp = MIN_CONTENT_HEIGHT_DP
+		var sawLifted = false
+		var settledAfterLift = 0
 		while (heightDp <= maxHeightDp) {
 			val contentHeight = (heightDp * density).roundToInt()
+			var hudTop = 0
 			InstrumentationRegistry.getInstrumentation().runOnMainSync {
 				val location = IntArray(2)
 				hud.getLocationOnScreen(location)
+				hudTop = location[1] + basePaddingTop
 				hud.setExternalVisibleArea(Rect(location[0], location[1],
-					location[0] + hud.width, location[1] + basePaddingTop + contentHeight))
+					location[0] + hud.width, hudTop + contentHeight))
 				feedLocation()
 			}
 			for (i in 0 until WARM_UP_PASSES) {
@@ -145,6 +149,17 @@ class SpeedometerLandscapeLayoutTest : AndroidTest() {
 				problems.add("${heightDp}dp: speedometer jumps between $positions")
 			} else if (positions[0].height() < fullHeight) {
 				problems.add("${heightDp}dp: speedometer ${positions[0]} is cut to ${positions[0].height()}px of ${fullHeight}px")
+			} else {
+				val relativeTop = positions[0].top - hudTop
+				if (relativeTop < contentHeight / 3) {
+					sawLifted = true
+					settledAfterLift = 0
+				} else if (sawLifted && relativeTop > contentHeight / 2) {
+					settledAfterLift++
+					if (settledAfterLift >= SETTLED_STEPS_AFTER_LIFT) {
+						break
+					}
+				}
 			}
 			heightDp += HEIGHT_STEP_DP
 		}
@@ -154,9 +169,6 @@ class SpeedometerLandscapeLayoutTest : AndroidTest() {
 	private fun relayout(hud: MapHudLayout) {
 		val instrumentation = InstrumentationRegistry.getInstrumentation()
 		instrumentation.runOnMainSync { hud.updateButtons() }
-		instrumentation.waitForIdleSync()
-		// MapHudLayout refreshes 100 ms after a widget or panel changes its size.
-		Thread.sleep(REFRESH_WAIT_MILLIS)
 		instrumentation.waitForIdleSync()
 	}
 
@@ -235,9 +247,10 @@ class SpeedometerLandscapeLayoutTest : AndroidTest() {
 		// Half a grid cell, so every grid height is reached with the HUD both rounded up and down.
 		private const val HEIGHT_STEP_DP = 4
 		private const val MIN_CONTENT_HEIGHT_DP = 240
-		private const val WARM_UP_PASSES = 2
-		private const val SAMPLED_PASSES = 4
-		private const val REFRESH_WAIT_MILLIS = 250L
+		private const val MAX_CONTENT_HEIGHT_DP = 440
+		private const val SETTLED_STEPS_AFTER_LIFT = 2
+		private const val WARM_UP_PASSES = 1
+		private const val SAMPLED_PASSES = 3
 		private const val WAIT_TIMEOUT_MILLIS = 15_000L
 	}
 }

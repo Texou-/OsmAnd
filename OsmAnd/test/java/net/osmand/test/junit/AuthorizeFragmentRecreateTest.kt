@@ -3,6 +3,7 @@ package net.osmand.test.junit
 import android.view.View
 import android.widget.EditText
 import android.widget.TextView
+import androidx.fragment.app.FragmentManager
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
@@ -11,6 +12,7 @@ import net.osmand.plus.activities.MapActivity
 import net.osmand.plus.backup.ui.AuthorizeFragment
 import net.osmand.plus.backup.ui.LoginDialogType
 import net.osmand.test.common.AndroidTest
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -29,8 +31,22 @@ class AuthorizeFragmentRecreateTest : AndroidTest() {
 	@get:Rule
 	val scenarioRule = ActivityScenarioRule(MapActivity::class.java)
 
+	@After
+	fun closeAuthorizeFragment() {
+		scenarioRule.scenario.onActivity { activity ->
+			val manager = activity.supportFragmentManager
+			val fragment = manager.findFragmentByTag(AuthorizeFragment.TAG)
+			if (fragment != null) {
+				manager.popBackStackImmediate(AuthorizeFragment.TAG, FragmentManager.POP_BACK_STACK_INCLUSIVE)
+				if (manager.findFragmentByTag(AuthorizeFragment.TAG) != null) {
+					manager.beginTransaction().remove(fragment).commitNowAllowingStateLoss()
+				}
+			}
+		}
+	}
+
 	@Test
-	fun signInKeepsTextErrorAndContinue() {
+	fun signInAndVerificationKeepStateAfterRecreate() {
 		show(LoginDialogType.SIGN_IN)
 		onScreen { screen ->
 			val step = screen.findViewById<View>(R.id.sign_in_container)
@@ -47,10 +63,9 @@ class AuthorizeFragmentRecreateTest : AndroidTest() {
 			assertEquals(app.getString(R.string.osm_live_enter_email), step.error().text.toString())
 			assertTrue("Continue is disabled", screen.findViewById<View>(R.id.continue_button).isEnabled)
 		}
-	}
 
-	@Test
-	fun verificationKeepsCodeWithoutChoosePlan() {
+		closeAuthorizeFragment()
+
 		show(LoginDialogType.VERIFY_EMAIL)
 		onScreen { screen -> screen.findViewById<View>(R.id.verify_email_container).field().setText("123456") }
 		scenarioRule.scenario.recreate()

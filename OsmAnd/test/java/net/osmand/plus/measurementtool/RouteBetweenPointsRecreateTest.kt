@@ -6,6 +6,7 @@ import androidx.test.filters.LargeTest
 import net.osmand.plus.activities.MapActivity
 import net.osmand.shared.gpx.primitives.WptPt
 import net.osmand.test.common.AndroidTest
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Rule
@@ -23,6 +24,26 @@ class RouteBetweenPointsRecreateTest : AndroidTest() {
 
 	@get:Rule
 	val scenarioRule = ActivityScenarioRule(MapActivity::class.java)
+
+	@After
+	fun cleanUpMeasurementTool() {
+		scenarioRule.scenario.onActivity { activity ->
+			val manager = activity.supportFragmentManager
+			findSheet(activity)?.dismissAllowingStateLoss()
+			val editingCtx = app.measurementEditingContext
+			editingCtx.clearCommands()
+			editingCtx.setSelectedPointPosition(-1)
+			val planRoute = manager.findFragmentByTag(MeasurementToolFragment.TAG) as? MeasurementToolFragment
+			if (planRoute != null) {
+				planRoute.quit(false)
+			} else {
+				editingCtx.clearSegments()
+				editingCtx.resetRouteSettingsListener()
+				app.setMeasurementEditingContext(null)
+			}
+			manager.executePendingTransactions()
+		}
+	}
 
 	@Test
 	fun changeRouteTypeAfterSurvivesRecreate() {
